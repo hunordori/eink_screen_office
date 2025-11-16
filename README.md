@@ -21,3 +21,8 @@ More information: [blog.hunor.xyz](https://blog.hunor.xyz)
 - Waveshare 7.5" E-Ink Display display
 - Waveshare Universal e-Paper Driver Board ESP32
 - Blue Charm Beacon BC021 Bluetooth Low Energy (BLE) beacon
+
+# Files
+
+eink_screen_office.yaml - use ESPHome to upload to the E-Ink controller
+check_calendar.yaml - Home Assistant automation to check calendar events and trigger ESPHome to update the display
