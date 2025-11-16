@@ -1,0 +1,88 @@
+alias: Change OFF and WFH switches based on calendar
+mode: restart
+sequence:
+  - target:
+      entity_id: calendar.who_s_out
+    data:
+      start_date_time: >-
+        {{ now().replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+        }}
+      end_date_time: >-
+        {{ now().replace(hour=23, minute=59, second=59,
+        microsecond=999999).isoformat() }}
+    response_variable: events_data
+    action: calendar.get_events
+  - variables:
+      events_list: "{{ events_data['calendar.who_s_out']['events'] | default([], true) }}"
+  - repeat:
+      for_each: "{{ events_list }}"
+      sequence:
+        - variables:
+            event_summary: "{{ repeat.item.summary | lower | default('') }}"
+        - if:
+            - condition: template
+              value_template: >-
+                {{ 'hunor dori (sick and safe leave' in event_summary or 'hunor
+                dori (time off' in event_summary }}
+          then:
+            - target:
+                entity_id: input_select.hunor_status
+              data:
+                option: "off"
+              action: input_select.select_option
+        - if:
+            - condition: template
+              value_template: "{{ 'hunor dori (working from home' in event_summary }}"
+          then:
+            - target:
+                entity_id: input_select.hunor_status
+              data:
+                option: wfh
+              action: input_select.select_option
+  - if:
+      - condition: template
+        value_template: >-
+          {{ states('input_select.hunor_status') not in ['wfh', 'off',
+          'offsite', 'meeting', 'out'] }}
+    then:
+      - target:
+          entity_id: input_select.hunor_status
+        data:
+          option: in
+        action: input_select.select_option
+  - choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ states('input_select.hunor_status') == 'off' }}"
+        sequence:
+          - target:
+              entity_id: switch.hunor_off
+            action: switch.turn_on
+            data: {}
+          - target:
+              entity_id: switch.hunor_wfh
+            action: switch.turn_off
+            data: {}
+      - conditions:
+          - condition: template
+            value_template: "{{ states('input_select.hunor_status') == 'wfh' }}"
+        sequence:
+          - target:
+              entity_id: switch.hunor_wfh
+            action: switch.turn_on
+            data: {}
+          - target:
+              entity_id: switch.hunor_off
+            action: switch.turn_off
+            data: {}
+      - conditions:
+          - condition: template
+            value_template: "{{ states('input_select.hunor_status') == 'in' }}"
+        sequence:
+          - target:
+              entity_id:
+                - switch.hunor_wfh
+                - switch.hunor_off
+            action: switch.turn_off
+            data: {}
+description: ""

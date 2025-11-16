@@ -1,0 +1,362 @@
+substitutions:
+  device_name: esp32-ink
+
+esp32:
+  board: esp32dev
+
+esphome:
+  name: ${device_name}
+  project:
+    name: hunor.office_eink_display
+    version: 1.0.4
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  fast_connect: on
+  manual_ip:
+    # Set this to the IP of the ESP
+    static_ip: 172.20.1.7
+    # Set this to the IP address of the router. Often ends with .1
+    gateway: 172.20.1.1
+    # The subnet of the network. 255.255.255.0 works for most home networks.
+    subnet: 255.255.255.0
+
+captive_portal:
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+
+ota:
+  platform: esphome
+  password: !secret eink_ota_password
+
+web_server:
+  port: 80
+  auth:
+    username: admin
+    password: !secret web_server_password
+
+font:
+  - file: "fonts/GothamRnd-Book.ttf"
+    id: font_small_book
+    size: 20
+
+  - file: "fonts/GothamRnd-Book.ttf"
+    id: font_large_book
+    size: 50
+    glyphs:
+      [
+        " ",
+        "-",
+        "°",
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8",
+        "9",
+        "C",
+        ".",
+        "%",
+        "F",
+      ]
+  - file: "fonts/GothamRnd-Bold.ttf"
+    id: font_status
+    size: 80
+
+  - file: "fonts/GothamRnd-Bold.ttf"
+    id: font_wfh
+    size: 200
+
+  - file: "fonts/GothamRnd-Bold.ttf"
+    id: font_small_bold
+    size: 18
+    # glyphs: [' ', '-', '°', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', 'M', 'I', 'N']
+
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: wifi_font
+    size: 32
+    glyphs: [
+        # Wifi
+        "󰤟", # mdi-wifi-strength-1
+        "󰤢", # mdi-wifi-strength-2
+        "󰤥", # mdi-wifi-strength-3
+        "󰤨", # mdi-wifi-strength-4
+        "󰤫", # mdi-wifi-strength-alert-outline
+      ]
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: icon_50
+    size: 50
+    glyphs: [
+        # Weather
+        "\U000F0590", # mdi-weather-cloudy
+        "\U000F0594", # mdi-weather-night
+        "\U000F0591", # mdi-weather-fog
+        "\U000F0592", # mdi-weather-hail
+        "\U000F0593", # mdi-weather-lightning
+        "\U000F067E", # mdi-weather-lightning-rainy
+        "\U000F0595", # mdi-weather-partly-cloudy
+        "\U000F0596", # mdi-weather-pouring
+        "\U000F0597", # mdi-weather-rainy
+        "\U000F0598", # mdi-weather-snowy
+        "\U000F067F", # mdi-weather-snowy-rainy
+        "\U000F0599", # mdi-weather-sunny
+        "\U000F059B", # mdi-weather-sunset-down
+        "\U000F059C", # mdi-weather-sunset-up
+        "\U000F059D", # mdi-weather-windy
+        "\U000F059E", # mdi-weather-windy-variant
+        # Other icons
+        "\U000F050F", # mdi-thermometer
+        "\U000F058E", # mdi-water-percent
+      ]
+
+  - file: "fonts/materialdesignicons-webfont.ttf"
+    id: main_text_250
+    size: 250
+    glyphs: [
+        "\U000F0092", # beach
+      ]
+
+time:
+  - platform: homeassistant
+    timezone: America/New_York
+    id: current_time
+
+binary_sensor:
+  - platform: status
+    name: "Office E-Ink Display"
+
+  - platform: homeassistant
+    entity_id: input_boolean.hunor_wfh
+    id: Hunor_WFH
+
+  - platform: homeassistant
+    entity_id: input_boolean.hunor_off
+    id: Hunor_OFF
+
+  - platform: homeassistant
+    entity_id: input_boolean.offhours
+    id: off_hours
+
+  - platform: template
+    name: "Display Update Window"
+    id: display_update_window
+    lambda: |-
+      auto time = id(current_time).now();
+      int weekday = time.day_of_week; // 1=Sunday, 2=Monday, ..., 7=Saturday
+      int hour = time.hour;
+
+      // Check if it's a weekday (Monday-Friday: 2-6)
+      bool is_weekday = (weekday >= 2 && weekday <= 6);
+
+      // Check if it's between 8 AM and 6 PM
+      bool is_work_hours = (hour >= 8 && hour < 18);
+
+      return is_weekday && is_work_hours;
+
+interval:
+  - interval: 600s
+    then:
+      - if:
+          condition:
+            binary_sensor.is_on: display_update_window
+          then:
+            - component.update: epaper
+            - logger.log: "Display updated during work hours"
+          else:
+            - logger.log: "Outside update window - skipping display update"
+button:
+  - platform: restart
+    name: "Office E-Ink Display"
+  - platform: template
+    name: "Refresh Screen"
+    entity_category: config
+    on_press:
+      - script.execute: refresh_screen
+
+sensor:
+  - platform: homeassistant
+    entity_id: weather.forecast_hunor_office
+    attribute: temperature
+    id: weather_temperature
+
+  - platform: homeassistant
+    entity_id: sensor.office_temperature
+    id: indoor_temperature
+
+  - platform: homeassistant
+    entity_id: sensor.office_humidity
+    id: indoor_humidity
+
+  - platform: homeassistant
+    entity_id: sensor.hunor_bluecharm_735e_estimated_distance
+    id: hunor_distance
+
+  - platform: wifi_signal
+    name: "WiFi Signal Sensor"
+    id: wifisignal
+    update_interval: 60s
+
+  - platform: template
+    name: "Update Interval"
+    lambda: |-
+      if (id(off_hours).state) {
+        return 3600;
+      } else {
+        return 90;
+      }
+    id: eink_update_interval
+
+text_sensor:
+  - platform: homeassistant
+    entity_id: weather.forecast_hunor_office
+    id: weathertoday
+
+  - platform: homeassistant
+    entity_id: input_text.work_status_line1
+    id: status_display_line1
+
+  - platform: homeassistant
+    entity_id: input_text.work_status_line2
+    id: status_display_line2
+
+switch:
+  - platform: restart
+    name: "$device_name Restart"
+
+  - platform: template
+    name: "Hunor WFH"
+    id: hunor_wfh
+    optimistic: true
+
+  - platform: template
+    name: "Hunor OFF"
+    id: hunor_off
+    optimistic: true
+
+script:
+  - id: refresh_screen
+    then:
+      - component.update: epaper
+
+globals:
+  - id: display_refresh
+    type: int
+    restore_value: no
+    initial_value: "90"
+spi:
+  clk_pin: 13
+  mosi_pin: 14
+  miso_pin: 12
+
+display:
+  - platform: waveshare_epaper
+    id: epaper
+    cs_pin: 15
+    busy_pin:
+      number: 25
+      inverted: True
+    reset_pin: 26
+    dc_pin: 27
+    model: 7.50in-bV3
+    update_interval: never
+
+    rotation: 0°
+    reset_duration: 2ms
+    lambda: |-
+      std::map<std::string, std::string> weather_icon_state {
+          {"cloudy", "\U000F0590"},
+          {"clear-day", "\U000F0599"},
+          {"clear-night", "\U000F0594"},
+          {"fog", "\U000F0591"},
+          {"hail", "\U000F0592"},
+          {"lightning", "\U000F0593"},
+          {"lightning-rainy", "\U000F067E"},
+          {"partlycloudy", "\U000F0595"},
+          {"pouring", "\U000F0596"},
+          {"rainy", "\U000F0597"},
+          {"snowy", "\U000F0598"},
+          {"snowy-rainy", "\U000F067F"},
+          {"sunny", "\U000F0599"},
+          {"sunset-down", "\U000F059B"},
+          {"sunset-up", "\U000F059C"},
+          {"windy", "\U000F059D"},
+          {"windy-variant", "\U000F059E"}
+      };
+
+      std::string weather_today = id(weathertoday).state;
+
+      char delimm = ';';
+
+
+      int x, y, c;
+      // WEATHER
+      std::size_t currentWeatherToday, previousWeatherToday = 0;
+      currentWeatherToday = weather_today.find(delimm);
+      it.printf(10, 10, id(font_large_book), TextAlign::TOP_LEFT, "%2.1f°F", id(weather_temperature).state);
+      it.printf(200, 5, id(icon_50), TextAlign::TOP_LEFT, "%s", weather_icon_state[weather_today.substr(previousWeatherToday, currentWeatherToday - previousWeatherToday).c_str()].c_str());
+      it.printf(650, 10, id(font_large_book), TextAlign::TOP_RIGHT, "%2.1f°F", id(indoor_temperature).state);
+      it.printf(790, 10, id(font_large_book), TextAlign::TOP_RIGHT, "%2.0f%%", id(indoor_humidity).state);
+      it.line(0, 60, 800, 60);
+
+      // STATUS
+      it.print(10, 80, id(font_small_book), TextAlign::TOP_LEFT, "STATUS");
+      if (id(hunor_wfh).state) {
+        it.print(10, 120, id(font_status), TextAlign::TOP_LEFT, "Hunor is");
+        it.print(10, 220, id(font_wfh), TextAlign::TOP_LEFT, "WFH");
+      } else if (id(hunor_off).state) {
+        it.print(10, 120, id(font_status), TextAlign::TOP_LEFT, "Hunor is");
+        it.print(10, 220, id(font_wfh), TextAlign::TOP_LEFT, "OFF");
+        it.print(790, 120, id(main_text_250), TextAlign::TOP_RIGHT, "󰂒");
+      } else {
+        it.printf(10, 120, id(font_status), TextAlign::TOP_LEFT, "%s", id(status_display_line1).state.c_str());
+        it.printf(10, 200, id(font_status), TextAlign::TOP_LEFT, "%s", id(status_display_line2).state.c_str());
+
+        // DISTANCE
+        if(id(hunor_distance).has_state()) {
+          it.print(10, 300, id(font_small_book), TextAlign::TOP_LEFT, "DISTANCE (approximate)");
+          it.printf(10, 340, id(font_status), TextAlign::TOP_LEFT, "%.0f feet", id(hunor_distance).state);
+      }
+      }
+
+      int time = id(current_time).now().hour * 100 + id(current_time).now().minute;
+
+      /* WiFi Signal Strenght */
+      if(id(wifisignal).has_state()) {
+        x = 790, y = 470;
+        if (id(wifisignal).state >= -50) {
+            //Excellent
+            it.print(x, y, id(wifi_font), TextAlign::BOTTOM_RIGHT, "󰤨");
+            ESP_LOGI("WiFi", "Exellent, 󰤨");
+        } else if (id(wifisignal).state  >= -60) {
+            //Good
+            it.print(x, y, id(wifi_font), TextAlign::BOTTOM_RIGHT, "󰤥");
+            ESP_LOGI("WiFi", "Good, 󰤥");
+        } else if (id(wifisignal).state  >= -67) {
+            //Fair
+            it.print(x, y, id(wifi_font), TextAlign::BOTTOM_RIGHT, "󰤢");
+            ESP_LOGI("WiFi", "Fair, 󰤢");
+        } else if (id(wifisignal).state  >= -70) {
+            //Weak
+            it.print(x, y, id(wifi_font), TextAlign::BOTTOM_RIGHT, "󰤟");
+            ESP_LOGI("WiFi", "Weak, 󰤟");
+        } else {
+            //Unlikely working signal
+            it.print(x, y, id(wifi_font), TextAlign::BOTTOM_RIGHT, "󰤫");
+            ESP_LOGI("WiFi", "Unlikely, 󰤫");
+        }
+      }
+
+      // TIME
+      it.line(10, 450, 200, 450);
+      it.strftime(10, 470, id(font_small_book), TextAlign::BASELINE_LEFT, "%A", id(current_time).now());
+      it.strftime(150, 470, id(font_small_book), TextAlign::BASELINE_LEFT, "%d %b. %y", id(current_time).now());
+      it.strftime(300, 470, id(font_small_book), TextAlign::BASELINE_LEFT, "%H:%M", id(current_time).now());
